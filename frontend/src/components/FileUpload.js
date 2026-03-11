@@ -1,11 +1,8 @@
 import React, { useState, useRef } from "react";
-import { collection, addDoc, serverTimestamp } from "firebase/firestore";
-import { auth, db } from "../firebase";
 import axios from "axios";
+import api from "../api";
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || "http://localhost:8080";
-
-function FileUpload() {
+function FileUpload({ onUploaded }) {
   const [file, setFile] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -54,23 +51,14 @@ function FileUpload() {
     setSuccess("");
 
     try {
-      const user = auth.currentUser;
-      if (!user) throw new Error("You must be logged in to upload files.");
+      // Step 1: Get signed URL from backend (JWT token is attached by api interceptor)
+      const response = await api.post("/api/get-upload-url", {
+        filename: file.name,
+        contentType: file.type || "application/octet-stream",
+        size: file.size,
+      });
 
-      // Step 1: Get signed URL from backend
-      const token = await user.getIdToken();
-      const response = await axios.post(
-        `${BACKEND_URL}/get-upload-url`,
-        { filename: file.name, contentType: file.type || "application/octet-stream" },
-        {
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
-
-      const { signedUrl, fileUrl, filePath } = response.data;
+      const { signedUrl } = response.data;
 
       // Step 2: Upload file directly to GCS via signed URL
       await axios.put(signedUrl, file, {
@@ -85,21 +73,11 @@ function FileUpload() {
         },
       });
 
-      // Step 3: Save file metadata to Firestore
-      await addDoc(collection(db, "files"), {
-        userId: user.uid,
-        name: file.name,
-        size: file.size,
-        type: file.type || "application/octet-stream",
-        fileUrl,
-        filePath,
-        uploadedAt: serverTimestamp(),
-      });
-
       setSuccess(`"${file.name}" uploaded successfully!`);
       setFile(null);
       setProgress(0);
       if (fileInputRef.current) fileInputRef.current.value = "";
+      if (onUploaded) onUploaded();
     } catch (err) {
       console.error("Upload error:", err);
       setError(

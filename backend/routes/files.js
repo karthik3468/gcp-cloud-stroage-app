@@ -1,6 +1,6 @@
 const express = require("express");
 const { Storage } = require("@google-cloud/storage");
-const admin = require("firebase-admin");
+const getFirestore = require("../config/firestore");
 const authenticate = require("../middleware/auth");
 
 const router = express.Router();
@@ -8,24 +8,21 @@ const storage = new Storage();
 const BUCKET_NAME = process.env.GCP_BUCKET_NAME;
 
 /**
- * GET /files
+ * GET /api/files
  * Returns the authenticated user's file metadata from Firestore.
  */
 router.get("/files", authenticate, async (req, res) => {
   try {
-    const db = admin.firestore();
+    const db = getFirestore();
     const snapshot = await db
       .collection("files")
-      .where("userId", "==", req.user.uid)
+      .where("userId", "==", req.user.id)
       .orderBy("uploadedAt", "desc")
       .get();
 
     const files = snapshot.docs.map((doc) => ({
       id: doc.id,
       ...doc.data(),
-      uploadedAt: doc.data().uploadedAt
-        ? doc.data().uploadedAt.toDate().toISOString()
-        : null,
     }));
 
     res.json({ files });
@@ -36,7 +33,7 @@ router.get("/files", authenticate, async (req, res) => {
 });
 
 /**
- * GET /files/:fileId/download
+ * GET /api/files/:fileId/download
  * Returns a signed download URL for the specified file.
  */
 router.get("/files/:fileId/download", authenticate, async (req, res) => {
@@ -47,7 +44,7 @@ router.get("/files/:fileId/download", authenticate, async (req, res) => {
       return res.status(500).json({ error: "Server storage is not configured." });
     }
 
-    const db = admin.firestore();
+    const db = getFirestore();
     const fileDoc = await db.collection("files").doc(fileId).get();
 
     if (!fileDoc.exists) {
@@ -57,7 +54,7 @@ router.get("/files/:fileId/download", authenticate, async (req, res) => {
     const fileData = fileDoc.data();
 
     // Ensure the file belongs to the authenticated user
-    if (fileData.userId !== req.user.uid) {
+    if (fileData.userId !== req.user.id) {
       return res.status(403).json({ error: "Access denied." });
     }
 

@@ -1,36 +1,18 @@
 require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
+const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
-const admin = require("firebase-admin");
-
-// Initialize Firebase Admin
-const serviceAccountPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
-if (serviceAccountPath) {
-  try {
-    const serviceAccount = require(serviceAccountPath);
-    admin.initializeApp({
-      credential: admin.credential.cert(serviceAccount),
-      projectId: process.env.GCP_PROJECT_ID,
-    });
-  } catch {
-    // Fall back to application default credentials (for Cloud Run)
-    admin.initializeApp({
-      projectId: process.env.GCP_PROJECT_ID,
-    });
-  }
-} else {
-  admin.initializeApp({
-    projectId: process.env.GCP_PROJECT_ID,
-  });
-}
 
 const app = express();
+
+// Security headers
+app.use(helmet());
 
 // Middleware
 app.use(
   cors({
-    origin: true,
+    origin: process.env.FRONTEND_URL || true,
     methods: ["GET", "POST", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
     credentials: true,
@@ -49,13 +31,15 @@ const apiLimiter = rateLimit({
 app.use(apiLimiter);
 
 // Routes
+const authRouter = require("./routes/auth");
 const uploadRouter = require("./routes/upload");
 const filesRouter = require("./routes/files");
 const deleteRouter = require("./routes/delete");
 
-app.use("/", uploadRouter);
-app.use("/", filesRouter);
-app.use("/", deleteRouter);
+app.use("/auth", authRouter);
+app.use("/api", uploadRouter);
+app.use("/api", filesRouter);
+app.use("/api", deleteRouter);
 
 // Health check endpoint
 app.get("/health", (req, res) => {
