@@ -1,6 +1,6 @@
 const express = require("express");
 const { Storage } = require("@google-cloud/storage");
-const admin = require("firebase-admin");
+const getFirestore = require("../config/firestore");
 const authenticate = require("../middleware/auth");
 
 const router = express.Router();
@@ -8,7 +8,7 @@ const storage = new Storage();
 const BUCKET_NAME = process.env.GCP_BUCKET_NAME;
 
 /**
- * DELETE /files/:fileId
+ * DELETE /api/files/:fileId
  * Deletes a file from GCS and its metadata document from Firestore.
  * Only the file owner can delete their files.
  */
@@ -20,7 +20,7 @@ router.delete("/files/:fileId", authenticate, async (req, res) => {
       return res.status(500).json({ error: "Server storage is not configured." });
     }
 
-    const db = admin.firestore();
+    const db = getFirestore();
     const fileRef = db.collection("files").doc(fileId);
     const fileDoc = await fileRef.get();
 
@@ -31,7 +31,7 @@ router.delete("/files/:fileId", authenticate, async (req, res) => {
     const fileData = fileDoc.data();
 
     // Ensure the file belongs to the authenticated user
-    if (fileData.userId !== req.user.uid) {
+    if (fileData.userId !== req.user.id) {
       return res.status(403).json({ error: "Access denied." });
     }
 
@@ -48,7 +48,7 @@ router.delete("/files/:fileId", authenticate, async (req, res) => {
     // Delete from Firestore
     await fileRef.delete();
 
-    res.json({ success: true, message: "File deleted successfully." });
+    res.json({ message: "File deleted successfully" });
   } catch (err) {
     console.error("Error deleting file:", err);
     res.status(500).json({ error: "Failed to delete file." });

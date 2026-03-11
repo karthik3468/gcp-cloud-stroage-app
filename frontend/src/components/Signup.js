@@ -1,15 +1,16 @@
 import React, { useState } from "react";
-import { Link } from "react-router-dom";
-import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
-import { auth } from "../firebase";
+import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 
 function Signup() {
-  const [displayName, setDisplayName] = useState("");
+  const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const { signup } = useAuth();
+  const navigate = useNavigate();
 
   const handleSignup = async (e) => {
     e.preventDefault();
@@ -20,40 +21,19 @@ function Signup() {
       return;
     }
 
-    if (password.length < 6) {
-      setError("Password must be at least 6 characters.");
+    if (password.length < 8) {
+      setError("Password must be at least 8 characters.");
       return;
     }
 
     setLoading(true);
     try {
-      const userCredential = await createUserWithEmailAndPassword(
-        auth,
-        email,
-        password
-      );
-      if (displayName.trim()) {
-        await updateProfile(userCredential.user, {
-          displayName: displayName.trim(),
-        });
-      }
+      await signup(email, password, fullName.trim() || undefined);
+      navigate("/dashboard");
     } catch (err) {
-      setError(getErrorMessage(err.code));
+      setError(err.response?.data?.error || "Signup failed. Please try again.");
     } finally {
       setLoading(false);
-    }
-  };
-
-  const getErrorMessage = (code) => {
-    switch (code) {
-      case "auth/email-already-in-use":
-        return "An account with this email already exists.";
-      case "auth/invalid-email":
-        return "Please enter a valid email address.";
-      case "auth/weak-password":
-        return "Password must be at least 6 characters.";
-      default:
-        return "Signup failed. Please try again.";
     }
   };
 
@@ -62,7 +42,7 @@ function Signup() {
       <div className="auth-card">
         <div className="auth-header">
           <div className="auth-logo">☁️</div>
-          <h1>GCP Cloud Storage</h1>
+          <h1>CloudStore</h1>
           <p>Create your account</p>
         </div>
 
@@ -70,12 +50,12 @@ function Signup() {
 
         <form onSubmit={handleSignup} className="auth-form">
           <div className="form-group">
-            <label htmlFor="displayName">Full Name</label>
+            <label htmlFor="fullName">Full Name</label>
             <input
-              id="displayName"
+              id="fullName"
               type="text"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
               placeholder="John Doe"
               disabled={loading}
             />
@@ -99,7 +79,7 @@ function Signup() {
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="At least 6 characters"
+              placeholder="At least 8 characters"
               required
               disabled={loading}
             />

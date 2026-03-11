@@ -1,10 +1,12 @@
-const admin = require("firebase-admin");
+const jwt = require("jsonwebtoken");
+
+const JWT_SECRET = process.env.JWT_SECRET;
 
 /**
- * Middleware to verify Firebase ID token from the Authorization header.
- * Attaches the decoded token to req.user on success.
+ * Middleware to verify JWT access token from the Authorization header.
+ * Attaches decoded payload to req.user as { id, email } on success.
  */
-async function authenticate(req, res, next) {
+function authenticate(req, res, next) {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     return res.status(401).json({ error: "Missing or invalid Authorization header." });
@@ -16,8 +18,8 @@ async function authenticate(req, res, next) {
   }
 
   try {
-    const decoded = await admin.auth().verifyIdToken(token);
-    req.user = decoded;
+    const decoded = jwt.verify(token, JWT_SECRET);
+    req.user = { id: decoded.id, email: decoded.email };
     next();
   } catch (err) {
     console.error("Token verification failed:", err.message);

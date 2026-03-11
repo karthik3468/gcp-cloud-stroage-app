@@ -1,12 +1,5 @@
-import React, { useEffect, useState } from "react";
-import {
-  collection,
-  query,
-  where,
-  onSnapshot,
-  orderBy,
-} from "firebase/firestore";
-import { auth, db } from "../firebase";
+import React, { useEffect, useState, useCallback } from "react";
+import api from "../api";
 import Navbar from "./Navbar";
 import FileUpload from "./FileUpload";
 import FileCard from "./FileCard";
@@ -16,35 +9,21 @@ function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    const user = auth.currentUser;
-    if (!user) return;
-
-    const q = query(
-      collection(db, "files"),
-      where("userId", "==", user.uid),
-      orderBy("uploadedAt", "desc")
-    );
-
-    const unsubscribe = onSnapshot(
-      q,
-      (snapshot) => {
-        const fileList = snapshot.docs.map((doc) => ({
-          id: doc.id,
-          ...doc.data(),
-        }));
-        setFiles(fileList);
-        setLoading(false);
-      },
-      (err) => {
-        console.error("Error fetching files:", err);
-        setError("Failed to load files. Please refresh the page.");
-        setLoading(false);
-      }
-    );
-
-    return () => unsubscribe();
+  const fetchFiles = useCallback(async () => {
+    try {
+      const { data } = await api.get("/api/files");
+      setFiles(data.files || []);
+    } catch (err) {
+      console.error("Error fetching files:", err);
+      setError("Failed to load files. Please refresh the page.");
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    fetchFiles();
+  }, [fetchFiles]);
 
   const handleFileDeleted = (fileId) => {
     setFiles((prev) => prev.filter((f) => f.id !== fileId));
@@ -52,14 +31,14 @@ function Dashboard() {
 
   return (
     <div className="dashboard">
-      <Navbar />
+      <Navbar files={files} />
       <div className="dashboard-content">
         <div className="dashboard-header">
           <h2>My Files</h2>
           <span className="file-count">{files.length} file{files.length !== 1 ? "s" : ""}</span>
         </div>
 
-        <FileUpload />
+        <FileUpload onUploaded={fetchFiles} />
 
         {error && <div className="error-message">{error}</div>}
 

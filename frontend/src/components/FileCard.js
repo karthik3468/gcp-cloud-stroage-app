@@ -1,9 +1,5 @@
 import React, { useState } from "react";
-import { doc, deleteDoc } from "firebase/firestore";
-import { auth, db } from "../firebase";
-import axios from "axios";
-
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || "http://localhost:8080";
+import api from "../api";
 
 const FILE_ICONS = {
   "application/pdf": "📄",
@@ -36,9 +32,9 @@ function formatFileSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function formatDate(timestamp) {
-  if (!timestamp) return "Unknown date";
-  const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
+function formatDate(dateValue) {
+  if (!dateValue) return "Unknown date";
+  const date = new Date(dateValue);
   return date.toLocaleDateString("en-US", {
     year: "numeric",
     month: "short",
@@ -50,22 +46,20 @@ function FileCard({ file, onDeleted }) {
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
 
-  const isImage = file.type && file.type.startsWith("image/");
-  const isVideo = file.type && file.type.startsWith("video/");
+  const mimeType = file.mimeType || file.type || "";
+  const fileName = file.filename || file.name || "Unnamed file";
+  const isImage = mimeType.startsWith("image/");
+  const isVideo = mimeType.startsWith("video/");
 
   const handleDelete = async () => {
-    if (!window.confirm(`Are you sure you want to delete "${file.name}"?`)) {
+    if (!window.confirm(`Are you sure you want to delete "${fileName}"?`)) {
       return;
     }
 
     setDeleting(true);
     setError("");
     try {
-      const token = await auth.currentUser.getIdToken();
-      await axios.delete(`${BACKEND_URL}/files/${file.id}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      await deleteDoc(doc(db, "files", file.id));
+      await api.delete(`/api/files/${file.id}`);
       onDeleted(file.id);
     } catch (err) {
       console.error("Delete error:", err);
@@ -76,14 +70,10 @@ function FileCard({ file, onDeleted }) {
 
   const handleDownload = async () => {
     try {
-      const token = await auth.currentUser.getIdToken();
-      const response = await axios.get(
-        `${BACKEND_URL}/files/${file.id}/download`,
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
+      const { data } = await api.get(`/api/files/${file.id}/download`);
       const link = document.createElement("a");
-      link.href = response.data.signedUrl;
-      link.download = file.name;
+      link.href = data.signedUrl;
+      link.download = fileName;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -92,7 +82,7 @@ function FileCard({ file, onDeleted }) {
       // Fallback to direct URL
       const link = document.createElement("a");
       link.href = file.fileUrl;
-      link.download = file.name;
+      link.download = fileName;
       link.target = "_blank";
       document.body.appendChild(link);
       link.click();
@@ -106,7 +96,7 @@ function FileCard({ file, onDeleted }) {
         {isImage ? (
           <img
             src={file.fileUrl}
-            alt={file.name}
+            alt={fileName}
             className="file-thumbnail"
             loading="lazy"
             onError={(e) => {
@@ -123,25 +113,22 @@ function FileCard({ file, onDeleted }) {
           />
         ) : (
           <div className="file-icon-preview">
-            {getFileIcon(file.type || "")}
+            {getFileIcon(mimeType)}
           </div>
         )}
         {isImage && (
-          <div
-            className="file-icon-preview"
-            style={{ display: "none" }}
-          >
-            {getFileIcon(file.type || "")}
+          <div className="file-icon-preview" style={{ display: "none" }}>
+            {getFileIcon(mimeType)}
           </div>
         )}
       </div>
 
       <div className="file-info">
-        <p className="file-name" title={file.name}>
-          {file.name}
+        <p className="file-name" title={fileName}>
+          {fileName}
         </p>
         <p className="file-meta">
-          {formatFileSize(file.size)} &bull; {formatDate(file.uploadedAt)}
+          {formatFileSize(file.size || 0)} &bull; {formatDate(file.uploadedAt)}
         </p>
         {error && <p className="file-error">{error}</p>}
       </div>
